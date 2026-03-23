@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EuroMillions Intuition v10.2</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #1a1a2e; color: white; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .card { background: #16213e; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); width: 100%; max-width: 500px; margin-bottom: 20px; }
+        .group { margin-bottom: 20px; padding: 15px; background: #0f3460; border-radius: 10px; border: 1px solid #533483; }
+        label { display: block; font-weight: bold; margin-bottom: 8px; color: #e94560; font-size: 0.85rem; text-transform: uppercase; }
+        
+        input[type="date"], select { width: 92%; padding: 12px; border-radius: 8px; background: #1a1a2e; color: white; border: 1px solid #533483; color-scheme: dark; }
+        .number-display { font-size: 3.5rem; font-weight: bold; color: #ffc107; margin: 10px 0; text-align: center; }
+        
+        .stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+        .btn-step { background: #533483; color: white; border: none; border-radius: 8px; width: 45px; height: 45px; font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.2s; }
+        .btn-step:active { background: #e94560; }
+        input[type="range"] { flex-grow: 1; accent-color: #e94560; }
+
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        button { padding: 16px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        
+        .btn-hallenbeck { background: #000; color: #e94560; grid-column: span 2; border: 2px solid #e94560; margin-bottom: 10px; width: 100%; }
+        .btn-outcome { background: #ffc107; color: #1a1a2e; grid-column: span 2; font-size: 1.1rem; }
+        .btn-remain { background: #533483; color: white; }
+        .btn-drawn { background: #28a745; color: white; }
+        .btn-reset { background: #007bff; color: white; grid-column: span 2; }
+        .btn-save { background: #17a2b8; color: white; grid-column: span 2; margin-top: 10px; }
+        .btn-stop { background: #dc3545; color: white; grid-column: span 2; }
+
+        .grid-container { background: #16213e; padding: 20px; border-radius: 20px; width: 100%; max-width: 500px; display: none; margin-bottom: 20px; border: 1px solid #533483; }
+        .num-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; margin-top: 10px; margin-bottom: 20px; }
+        .star-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 10px; }
+        .grid-ball { background: #1a1a2e; border: 1px solid #533483; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 0.9rem; }
+        .ball-drawn { background: #28a745 !important; border-color: #fff; }
+        .ball-remain { background: #dc3545 !important; border-color: #fff; }
+
+        #historyLog { width: 100%; max-width: 500px; background: #0f3460; padding: 15px; border-radius: 10px; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2 style="text-align:center; margin-top:0;">EuroMillions Assistant v10.2</h2>
+    
+    <button class="btn-hallenbeck" onclick="playHallenbeck()">JOE HALLENBECK RESET</button>
+
+    <div class="group">
+        <label>1. Select Draw Date</label>
+        <input type="date" id="dateInput" value="2026-03-24" onchange="loadProgressForDate()">
+    </div>
+
+    <div class="group" style="text-align:center;">
+        <label>2. Ball Selection</label>
+        <select id="ballType" onchange="updateBallRange()">
+            <option value="Main">Main Ball (1-50)</option>
+            <option value="Lucky Star">Lucky Star (1-12)</option>
+        </select>
+        <div class="number-display" id="numDisplay">1</div>
+        
+        <div class="stepper">
+            <button class="btn-step" onclick="stepBall(-1)">-</button>
+            <input type="range" id="ballNum" min="1" max="50" value="1" oninput="updateBallDisplay(this.value)">
+            <button class="btn-step" onclick="stepBall(1)">+</button>
+        </div>
+    </div>
+
+    <div class="group">
+        <label>Voice Speed: <span id="speedDisplay">1.0</span>x</label>
+        <div class="stepper">
+            <button class="btn-step" onclick="stepSpeed(-0.1)">-</button>
+            <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1" oninput="updateSpeedDisplay(this.value)">
+            <button class="btn-step" onclick="stepSpeed(0.1)">+</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-outcome" onclick="toggleGrid()">SHOW OUTCOME GRID</button>
+        <button class="btn-remain" onclick="startSpeech('remain')">WILL REMAIN</button>
+        <button class="btn-drawn" onclick="startSpeech('drawn')">WILL BE DRAWN</button>
+        <button class="btn-reset" onclick="playResetMantra()">STANDARD RESET</button>
+        <button class="btn-save" onclick="saveHistory()">SAVE TO PERMANENT LOG</button>
+        <button class="btn-stop" onclick="stopEverything()">STOP ALL SPEECH</button>
+    </div>
+</div>
+
+<div id="outcomeGrid" class="grid-container">
+    <label style="color: #ffc107;">Main Balls (1-50)</label>
+    <div class="num-grid" id="mainGrid"></div>
+    <label style="color: #ffc107;">Lucky Stars (1-12)</label>
+    <div class="star-grid" id="starGrid"></div>
+</div>
+
+<div id="historyLog">
+    <strong>History Log (Saves by Date):</strong>
+    <ul id="logList" style="list-style: none; padding-left: 0;"></ul>
+</div>
+
+<script>
+    const synth = window.speechSynthesis;
+    let isLooping = false;
+    let ballStates = { main: {}, stars: {} };
+
+    const mainGrid = document.getElementById('mainGrid');
+    for (let i = 1; i <= 50; i++) {
+        const ball = document.createElement('div');
+        ball.className = 'grid-ball';
+        ball.innerText = i;
+        ball.id = `main-${i}`;
+        ball.onclick = () => cycleBallState('main', i);
+        mainGrid.appendChild(ball);
+    }
+
+    const starGrid = document.getElementById('starGrid');
+    for (let i = 1; i <= 12; i++) {
+        const ball = document.createElement('div');
+        ball.className = 'grid-ball';
+        ball.innerText = i;
+        ball.id = `star-${i}`;
+        ball.onclick = () => cycleBallState('stars', i);
+        starGrid.appendChild(ball);
+    }
+
+    function stepBall(val) {
+        const slider = document.getElementById('ballNum');
+        let newVal = parseInt(slider.value) + val;
+        if (newVal >= slider.min && newVal <= slider.max) {
+            slider.value = newVal;
+            updateBallDisplay(newVal);
+        }
+    }
+
+    function stepSpeed(val) {
+        const slider = document.getElementById('speed');
+        let newVal = parseFloat(slider.value) + val;
+        newVal = Math.round(newVal * 10) / 10;
+        if (newVal >= slider.min && newVal <= slider.max) {
+            slider.value = newVal;
+            updateSpeedDisplay(newVal);
+        }
+    }
+
+    function updateBallDisplay(val) {
+        document.getElementById('numDisplay').innerText = val;
+    }
+
+    function updateSpeedDisplay(val) {
+        document.getElementById('speedDisplay').innerText = val;
+    }
+
+    function toggleGrid() {
+        const grid = document.getElementById('outcomeGrid');
+        grid.style.display = (grid.style.display === 'block') ? 'none' : 'block';
+    }
+
+    function cycleBallState(type, num) {
+        const el = document.getElementById(`${type}-${num}`);
+        if (!el.classList.contains('ball-drawn') && !el.classList.contains('ball-remain')) {
+            el.classList.add('ball-drawn');
+            ballStates[type][num] = 'drawn';
+        } else if (el.classList.contains('ball-drawn')) {
+            el.classList.remove('ball-drawn');
+            el.classList.add('ball-remain');
+            ballStates[type][num] = 'remain';
+        } else {
+            el.classList.remove('ball-remain');
+            delete ballStates[type][num];
+        }
+        autoSave();
+    }
+
+    function autoSave() {
+        const date = document.getElementById('dateInput').value;
+        localStorage.setItem(`euro_v10_${date}`, JSON.stringify(ballStates));
+    }
+
+    function loadProgressForDate() {
+        const date = document.getElementById('dateInput').value;
+        const saved = localStorage.getItem(`euro_v10_${date}`);
+        ballStates = saved ? JSON.parse(saved) : { main: {}, stars: {} };
+        
+        for (let i = 1; i <= 50; i++) {
+            const el = document.getElementById(`main-${i}`);
+            if(el) {
+                el.className = 'grid-ball';
+                if (ballStates.main[i] === 'drawn') el.classList.add('ball-drawn');
+                if (ballStates.main[i] === 'remain') el.classList.add('ball-remain');
+            }
+        }
+        for (let i = 1; i <= 12; i++) {
+            const el = document.getElementById(`star-${i}`);
+            if(el) {
+                el.className = 'grid-ball';
+                if (ballStates.stars[i] === 'drawn') el.classList.add('ball-drawn');
+                if (ballStates.stars[i] === 'remain') el.classList.add('ball-remain');
+            }
+        }
+    }
+
+    function saveHistory() {
+        const date = document.getElementById('dateInput').value;
+        const history = JSON.parse(localStorage.getItem('euroHistoryPerm') || '[]');
+        history.push({ date, data: JSON.parse(JSON.stringify(ballStates)) });
+        localStorage.setItem('euroHistoryPerm', JSON.stringify(history));
+        renderHistory();
+        alert("Progress archived for " + date);
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('logList');
+        if(!list) return;
+        list.innerHTML = "";
+        const history = JSON.parse(localStorage.getItem('euroHistoryPerm') || '[]');
+        history.reverse().forEach(entry => {
+            const mDrawn = Object.keys(entry.data.main).filter(k => entry.data.main[k] === 'drawn');
+            const sDrawn = Object.keys(entry.data.stars).filter(k => entry.data.stars[k] === 'drawn');
+            const li = document.createElement('li');
+            li.style.borderBottom = "1px solid #533483";
+            li.style.padding = "5px 0";
+            li.innerHTML = `<strong>${entry.date}</strong><br>Main: ${mDrawn.join(', ') || 'None'} | Stars: ${sDrawn.join(', ') || 'None'}`;
+            list.appendChild(li);
+        });
+    }
+
+    function updateBallRange() {
+        const type = document.getElementById('ballType').value;
+        const slider = document.getElementById('ballNum');
+        slider.max = (type === "Main") ? 50 : 12;
+        if (parseInt(slider.value) > slider.max) slider.value = slider.max;
+        updateBallDisplay(slider.value);
+    }
+
+    function playHallenbeck() {
+        stopEverything();
+        const speech = "Take a long look at yourself. You’re a mess. Nobody likes you. Everybody hates you. You’re on your own. The whole world hates you and it's coming for you. It's just you against the world. You’re gonna lose, smile you fuck!";
+        const utterance = new SpeechSynthesisUtterance(speech);
+        utterance.rate = document.getElementById('speed').value;
+        synth.speak(utterance);
+    }
+
+    function playResetMantra() {
+        stopEverything();
+        const resetText = "You have just listened to an outcome, remember that that moment has passed. Treat your next selection as if you were starting over, as none of your selections have any bearing on the balls that have been drawn or the ones yet to be drawn.";
+        const utterance = new SpeechSynthesisUtterance(resetText);
+        utterance.rate = document.getElementById('speed').value;
+        synth.speak(utterance);
+    }
+
+    function stopEverything() { isLooping = false; synth.cancel(); }
+
+    function startSpeech(mode) {
+        stopEverything();
+        isLooping = true;
+        speakLoop(mode);
+    }
+
+    function speakLoop(mode) {
+        if (!isLooping) return;
+        const rawDate = document.getElementById('dateInput').value;
+        const dateObj = new Date(rawDate);
+        
+        // FIX: Force inclusion of the Year in the spoken string
+        const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+        const dateString = dateObj.toLocaleDateString('en-GB', options);
+        
+        const type = document.getElementById('ballType').value;
+        const num = document.getElementById('ballNum').value;
+        const speed = document.getElementById('speed').value;
+
+        const remainTxt = `On ${dateString}, Euro-millions ${type} Ball Number ${num} will remain within the Euro-millions Machine. If you have a feeling like Mercury for this number and it is difficult to hold, this will mean that the ball will remain within the machine. `;
+        const drawnTxt = `On ${dateString}, Euro-millions ${type} Ball Number ${num} will be drawn from the machine. If you get a feeling that you can stop, hold, and move the feeling around, this is good as this ball will be drawn.`;
+
+        const utterance = new SpeechSynthesisUtterance(mode === 'remain' ? remainTxt : drawnTxt);
+        utterance.rate = speed;
+        utterance.onend = () => { if (isLooping) speakLoop(mode); };
+        synth.speak(utterance);
+    }
+
+    loadProgressForDate();
+    renderHistory();
+</script>
+
+</body>
+</html>
